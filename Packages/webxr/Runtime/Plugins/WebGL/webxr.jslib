@@ -38,16 +38,16 @@ var LibraryWebXR = {
     Module.WebXR.onAnchorDeletedPtr = onAnchorDeletedPtr;
   },
   
-  CreateAnchorFromViewerHitTest: function() {
-    Module.WebXR.createAnchorFromViewerHitTest();
+  CreateAnchorFromViewerHitTest: function(requestId) {
+    Module.WebXR.createAnchorFromViewerHitTest(requestId);
   },
-  
-  CreateAnchorFromWaitingForViewerHitTest: function() {
-    Module.WebXR.createAnchorFromWaitingForViewerHitTest();
+
+  CreateAnchorFromWaitingForViewerHitTest: function(requestId) {
+    Module.WebXR.createAnchorFromWaitingForViewerHitTest(requestId);
   },
-  
-  CreateAnchorFromPose: function(px, py, pz, qx, qy, qz, qw) {
-    Module.WebXR.createAnchorFromPose(px, py, pz, qx, qy, qz, qw);
+
+  CreateAnchorFromPose: function(requestId, px, py, pz, qx, qy, qz, qw) {
+    Module.WebXR.createAnchorFromPose(requestId, px, py, pz, qx, qy, qz, qw);
   },
   
   DeleteAnchor: function(anchorId) {

@@ -1118,9 +1118,11 @@ void main()
         });
       }
 
-      XRManager.prototype.callAnchorCreated = function(anchorId) {
+      // anchorId is -1 when the creation request failed, so the C# side can
+      // resolve pending requests either way.
+      XRManager.prototype.callAnchorCreated = function(requestId, anchorId) {
         if (Module.WebXR.onAnchorCreatedPtr) {
-          Module.dynCall_vi(Module.WebXR.onAnchorCreatedPtr, anchorId);
+          Module.dynCall_vii(Module.WebXR.onAnchorCreatedPtr, requestId, anchorId);
         }
       }
 
@@ -1157,45 +1159,58 @@ void main()
         return -1;
       }
 
-      XRManager.prototype.registerAnchor = function(anchor) {
+      XRManager.prototype.registerAnchor = function(anchor, requestId) {
         if (!anchor || !anchor.anchorSpace) {
           console.warn('WebXR anchor has no anchorSpace.');
+          this.callAnchorCreated(requestId, -1);
           return;
         }
-      
+
         var slot = this.findFreeAnchorSlot();
         if (slot < 0) {
           console.warn('No free WebXR anchor slot available.');
           if (anchor.delete) {
             anchor.delete();
           }
+          this.callAnchorCreated(requestId, -1);
           return;
         }
-      
+
         var anchorId = this.nextAnchorId++;
         var entry = {
           id: anchorId,
           slot: slot,
           anchor: anchor
         };
-      
+
         this.webXRAnchors[anchorId] = entry;
         this.webXRAnchorIds.set(anchor, anchorId);
         this.clearAnchorSlot(slot);
-        this.callAnchorCreated(anchorId);
+        this.callAnchorCreated(requestId, anchorId);
       }
 
-      XRManager.prototype.createAnchorFromViewerHitTest = function() {
-        this.pendingAnchorRequests.push({ type: 'viewer-hit-test' });
+      XRManager.prototype.resolveAnchorRequest = function(anchorPromise, requestId) {
+        var thisXRMananger = this;
+        anchorPromise.then(function(anchor) {
+          thisXRMananger.registerAnchor(anchor, requestId);
+        }).catch(function(error) {
+          console.warn('Could not create WebXR anchor:', error);
+          thisXRMananger.callAnchorCreated(requestId, -1);
+        });
       }
 
-      XRManager.prototype.createAnchorFromWaitingForViewerHitTest = function() {
-        this.pendingAnchorRequests.push({ type: 'wait-viewer-hit-test' });
-      }      
+      XRManager.prototype.createAnchorFromViewerHitTest = function(requestId) {
+        this.pendingAnchorRequests.push({ type: 'viewer-hit-test', requestId: requestId });
+      }
 
-      XRManager.prototype.createAnchorFromPose = function(px, py, pz, qx, qy, qz, qw) {
+      XRManager.prototype.createAnchorFromWaitingForViewerHitTest = function(requestId) {
+        this.pendingAnchorRequests.push({ type: 'wait-viewer-hit-test', requestId: requestId });
+      }
+
+      XRManager.prototype.createAnchorFromPose = function(requestId, px, py, pz, qx, qy, qz, qw) {
         this.pendingAnchorRequests.push({
           type: 'pose',
+          requestId: requestId,
           position: { x: px, y: py, z: pz },
           rotation: { x: qx, y: qy, z: qz, w: qw }
         });
@@ -1238,56 +1253,54 @@ void main()
       
         if (!frame.trackedAnchors) {
           console.warn('WebXR anchors are not available in this session. Add anchors to AR optional or required features.');
+          var unavailableRequests = this.pendingAnchorRequests;
           this.pendingAnchorRequests = [];
+          for (var u = 0; u < unavailableRequests.length; u++) {
+            this.callAnchorCreated(unavailableRequests[u].requestId, -1);
+          }
           return;
         }
-      
+
         var requests = this.pendingAnchorRequests;
         this.pendingAnchorRequests = [];
-      
+
         for (var i = 0; i < requests.length; i++) {
           var request = requests[i];
-          var thisXRMananger = this;
-        
+
           if (request.type == 'viewer-hit-test') {
             if (!this.lastViewerHitTestResult) {
               console.warn('Cannot create WebXR anchor: no viewer hit-test result available.');
+              this.callAnchorCreated(request.requestId, -1);
               continue;
             }
 
             if (!this.lastViewerHitTestResult.createAnchor) {
               console.warn('Cannot create WebXR anchor: XRHitTestResult.createAnchor is unavailable.');
+              this.callAnchorCreated(request.requestId, -1);
               continue;
             }
-          
-            this.lastViewerHitTestResult.createAnchor().then(function(anchor) {
-              thisXRMananger.registerAnchor(anchor);
-            }).catch(function(error) {
-              console.warn('Could not create WebXR anchor from hit-test result:', error);
-            });
+
+            this.resolveAnchorRequest(this.lastViewerHitTestResult.createAnchor(), request.requestId);
           } else if (request.type == 'wait-viewer-hit-test') {
             if (!this.lastViewerHitTestResult) {
-              console.info('Cannot create WebXR anchor now will try again.');
               this.pendingAnchorRequests.push(request);
               continue;
             }
 
             if (!this.lastViewerHitTestResult.createAnchor) {
               console.warn('Cannot create WebXR anchor: XRHitTestResult.createAnchor is unavailable.');
+              this.callAnchorCreated(request.requestId, -1);
               continue;
             }
-          
-            this.lastViewerHitTestResult.createAnchor().then(function(anchor) {
-              thisXRMananger.registerAnchor(anchor);
-            }).catch(function(error) {
-              console.warn('Could not create WebXR anchor from hit-test result:', error);
-            });
+
+            this.resolveAnchorRequest(this.lastViewerHitTestResult.createAnchor(), request.requestId);
           } else if (request.type == 'pose') {
             if (!frame.createAnchor || !window.XRRigidTransform) {
               console.warn('Cannot create WebXR anchor: XRFrame.createAnchor or XRRigidTransform is unavailable.');
+              this.callAnchorCreated(request.requestId, -1);
               continue;
             }
-          
+
             var transform = new XRRigidTransform(
               {
                 x: request.position.x,
@@ -1301,12 +1314,8 @@ void main()
                 w: request.rotation.w
               }
             );
-          
-            frame.createAnchor(transform, session.refSpace).then(function(anchor) {
-              thisXRMananger.registerAnchor(anchor);
-            }).catch(function(error) {
-              console.warn('Could not create WebXR anchor from pose:', error);
-            });
+
+            this.resolveAnchorRequest(frame.createAnchor(transform, session.refSpace), request.requestId);
           }
         }
       }
@@ -1323,8 +1332,13 @@ void main()
           Module.HEAPF32[inactiveData.idIndex] = inactiveEntry.id;
           Module.HEAPF32[inactiveData.trackedIndex] = 0;
         }
-      
-        var baseSpace = session.localRefSpace || session.refSpace;
+
+        // Anchors are created relative to session.refSpace (see processAnchorRequests),
+        // and the camera views are also posed in session.refSpace, so poses must be
+        // read back in the same space. session.localRefSpace only exists after the
+        // hit-test started and is a different space when the required reference
+        // space is local-floor.
+        var baseSpace = session.refSpace;
         for (var anchor of frame.trackedAnchors) {
           var id = this.webXRAnchorIds.get(anchor);
           if (!id) {

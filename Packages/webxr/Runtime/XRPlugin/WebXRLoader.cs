@@ -5,6 +5,9 @@ using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.XR;
 using UnityEngine.XR.Management;
+#if HAS_AR_SUBSYSTEMS
+using UnityEngine.XR.ARSubsystems;
+#endif
 
 namespace WebXR
 {
@@ -13,9 +16,15 @@ namespace WebXR
     static readonly List<WebXRSubsystemDescriptor> sampleSubsystemDescriptors = new List<WebXRSubsystemDescriptor>();
     static readonly List<XRDisplaySubsystemDescriptor> displaySubsystemDescriptors = new List<XRDisplaySubsystemDescriptor>();
     static readonly List<XRInputSubsystemDescriptor> inputSubsystemDescriptors = new List<XRInputSubsystemDescriptor>();
+#if HAS_AR_SUBSYSTEMS
+    static readonly List<XRAnchorSubsystemDescriptor> anchorSubsystemDescriptors = new List<XRAnchorSubsystemDescriptor>();
+#endif
     public WebXRSubsystem WebXRSubsystem => GetLoadedSubsystem<WebXRSubsystem>();
     public XRDisplaySubsystem XRDisplaySubsystem => GetLoadedSubsystem<XRDisplaySubsystem>();
     public XRInputSubsystem XRInputSubsystem => GetLoadedSubsystem<XRInputSubsystem>();
+#if HAS_AR_SUBSYSTEMS
+    public XRAnchorSubsystem XRAnchorSubsystem => GetLoadedSubsystem<XRAnchorSubsystem>();
+#endif
     private bool useXRDisplaySubsystem = true;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
@@ -43,6 +52,10 @@ namespace WebXR
       }
       XRSettings.useOcclusionMesh = false;
       CreateSubsystem<WebXRSubsystemDescriptor, WebXRSubsystem>(sampleSubsystemDescriptors, typeof(WebXRSubsystem).FullName);
+#if HAS_AR_SUBSYSTEMS
+      // Started/stopped by ARFoundation trackable managers (e.g. ARAnchorManager).
+      CreateSubsystem<XRAnchorSubsystemDescriptor, XRAnchorSubsystem>(anchorSubsystemDescriptors, WebXRAnchorSubsystem.SubsystemId);
+#endif
       return WebXRSubsystem != null;
     }
 
@@ -85,6 +98,9 @@ namespace WebXR
 
     public override bool Deinitialize()
     {
+#if HAS_AR_SUBSYSTEMS
+      XRAnchorSubsystem?.Destroy();
+#endif
       WebXRSubsystem.Destroy();
       if (useXRDisplaySubsystem)
       {

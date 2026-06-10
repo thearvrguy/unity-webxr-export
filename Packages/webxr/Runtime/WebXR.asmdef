@@ -3,7 +3,8 @@
     "rootNamespace": "",
     "references": [
         "Unity.XR.Management",
-        "Unity.Subsystem.Registration"
+        "Unity.Subsystem.Registration",
+        "Unity.XR.ARSubsystems"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -27,6 +28,21 @@
             "name": "Unity",
             "expression": "2022.3",
             "define": "HAS_POSITION_AND_ROTATION"
+        },
+        {
+            "name": "com.unity.xr.arsubsystems",
+            "expression": "4.0.0",
+            "define": "HAS_AR_SUBSYSTEMS"
+        },
+        {
+            "name": "com.unity.xr.arfoundation",
+            "expression": "5.0.0",
+            "define": "HAS_AR_SUBSYSTEMS"
+        },
+        {
+            "name": "com.unity.xr.arfoundation",
+            "expression": "6.0.0",
+            "define": "AR_FOUNDATION_6_0_OR_NEWER"
         }
     ],
     "noEngineReferences": false

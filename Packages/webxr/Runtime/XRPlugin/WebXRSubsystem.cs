@@ -377,13 +377,13 @@ namespace WebXR
           AnchorDeletedEvent on_anchor_deleted);
 
       [DllImport("__Internal")]
-      public static extern void CreateAnchorFromViewerHitTest();
+      public static extern void CreateAnchorFromViewerHitTest(int requestId);
 
       [DllImport("__Internal")]
-      public static extern void CreateAnchorFromWaitingForViewerHitTest();
+      public static extern void CreateAnchorFromWaitingForViewerHitTest(int requestId);
 
       [DllImport("__Internal")]
-      public static extern void CreateAnchorFromPose(
+      public static extern void CreateAnchorFromPose(int requestId,
           float px, float py, float pz,
           float qx, float qy, float qz, float qw);
 
@@ -438,16 +438,19 @@ namespace WebXR
 
     internal static event HitTestUpdate OnViewerHitTestUpdate;
 
-    public delegate void AnchorCreated(int anchorId);
+    // requestId correlates the created anchor (or failure, anchorId == -1) with
+    // the CreateAnchor* call that requested it. Calls made without an explicit
+    // requestId use 0.
+    public delegate void AnchorCreated(int requestId, int anchorId);
     internal static event AnchorCreated OnAnchorCreated;
-    
+
     public delegate void AnchorDeleted(int anchorId);
     internal static event AnchorDeleted OnAnchorDeleted;
-    
+
     public delegate void AnchorUpdate(WebXRAnchorData anchorData);
     internal static event AnchorUpdate OnAnchorUpdate;
-    
-    internal delegate void AnchorCreatedEvent(int anchorId);
+
+    internal delegate void AnchorCreatedEvent(int requestId, int anchorId);
     internal delegate void AnchorDeletedEvent(int anchorId);
 
     internal delegate void StartXREvent(int viewsCount,
@@ -591,9 +594,9 @@ namespace WebXR
     }
 
     [MonoPInvokeCallback(typeof(AnchorCreatedEvent))]
-    public static void OnAnchorCreatedInternal(int anchorId)
+    public static void OnAnchorCreatedInternal(int requestId, int anchorId)
     {
-      OnAnchorCreated?.Invoke(anchorId);
+      OnAnchorCreated?.Invoke(requestId, anchorId);
     }
     
     [MonoPInvokeCallback(typeof(AnchorDeletedEvent))]
@@ -785,6 +788,11 @@ namespace WebXR
 
     public void CreateAnchorFromViewerHitTest()
     {
+      CreateAnchorFromViewerHitTest(0);
+    }
+
+    internal void CreateAnchorFromViewerHitTest(int requestId)
+    {
 #if UNITY_WEBGL
       if (xrState != WebXRState.AR)
       {
@@ -794,26 +802,16 @@ namespace WebXR
       {
         return;
       }
-      Native.CreateAnchorFromViewerHitTest();
+      Native.CreateAnchorFromViewerHitTest(requestId);
 #endif
     }
 
     public void CreateAnchorFromWaitingForViewerHitTest()
     {
-#if UNITY_WEBGL
-      if (xrState != WebXRState.AR)
-      {
-        return;
-      }
-      if (!AnchorsFeatureEnabled())
-      {
-        return;
-      }
-      Native.CreateAnchorFromWaitingForViewerHitTest();
-#endif
+      CreateAnchorFromWaitingForViewerHitTest(0);
     }
 
-    public void CreateAnchorFromPose(Vector3 position, Quaternion rotation)
+    internal void CreateAnchorFromWaitingForViewerHitTest(int requestId)
     {
 #if UNITY_WEBGL
       if (xrState != WebXRState.AR)
@@ -824,10 +822,51 @@ namespace WebXR
       {
         return;
       }
-      Native.CreateAnchorFromPose(
+      Native.CreateAnchorFromWaitingForViewerHitTest(requestId);
+#endif
+    }
+
+    public void CreateAnchorFromPose(Vector3 position, Quaternion rotation)
+    {
+      CreateAnchorFromPose(0, position, rotation);
+    }
+
+    internal void CreateAnchorFromPose(int requestId, Vector3 position, Quaternion rotation)
+    {
+#if UNITY_WEBGL
+      if (xrState != WebXRState.AR)
+      {
+        return;
+      }
+      if (!AnchorsFeatureEnabled())
+      {
+        return;
+      }
+      Native.CreateAnchorFromPose(requestId,
         position.x, position.y, position.z,
         rotation.x, rotation.y, rotation.z, rotation.w);
 #endif
+    }
+
+    // Entry points for the XR subsystem providers (e.g. WebXRAnchorSubsystem),
+    // which have no reference to the running WebXRSubsystem instance.
+    internal static bool TryCreateAnchorFromPose(int requestId, Vector3 position, Quaternion rotation)
+    {
+#if UNITY_WEBGL
+      if (Instance == null || Instance.xrState != WebXRState.AR || !AnchorsFeatureEnabled())
+      {
+        return false;
+      }
+      Instance.CreateAnchorFromPose(requestId, position, rotation);
+      return true;
+#else
+      return false;
+#endif
+    }
+
+    internal static void RemoveAnchor(int anchorId)
+    {
+      Instance?.DeleteAnchor(anchorId);
     }
 
     public void DeleteAnchor(int anchorId)
