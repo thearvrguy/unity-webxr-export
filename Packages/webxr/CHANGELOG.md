@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- WebXR Plane Detection: ARFoundation `XRPlaneSubsystem` implementation (`WebXRPlaneSubsystem`) on top of the WebXR Plane Detection module (enabled by default in Chrome for Android since version 147), so `ARPlaneManager`/`ARPlane` work on WebXR like on other AR platforms. Compiled in when ARFoundation (5.0+) or XR ARSubsystems (4.0+) is installed; the package keeps working without them.
+- WebXR Plane Detection: New `plane_detection` AR optional feature in WebXRSettings.
+
 ## [0.25.0] - 2026-05-10
 ### Changed
 - Signed package.

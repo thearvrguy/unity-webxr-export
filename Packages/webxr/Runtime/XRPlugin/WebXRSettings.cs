@@ -21,7 +21,9 @@ namespace WebXR
     public enum ExtraFeatureTypes
     {
       hit_test = 1,
-      hand_tracking = 2
+      hand_tracking = 2,
+      // 4 is reserved for anchors (PR #442).
+      plane_detection = 8
     }
 
     [Header("VR Settings")]
