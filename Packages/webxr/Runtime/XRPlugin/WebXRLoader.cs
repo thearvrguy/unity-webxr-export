@@ -18,12 +18,14 @@ namespace WebXR
     static readonly List<XRInputSubsystemDescriptor> inputSubsystemDescriptors = new List<XRInputSubsystemDescriptor>();
 #if HAS_AR_SUBSYSTEMS
     static readonly List<XRAnchorSubsystemDescriptor> anchorSubsystemDescriptors = new List<XRAnchorSubsystemDescriptor>();
+    static readonly List<XRPlaneSubsystemDescriptor> planeSubsystemDescriptors = new List<XRPlaneSubsystemDescriptor>();
 #endif
     public WebXRSubsystem WebXRSubsystem => GetLoadedSubsystem<WebXRSubsystem>();
     public XRDisplaySubsystem XRDisplaySubsystem => GetLoadedSubsystem<XRDisplaySubsystem>();
     public XRInputSubsystem XRInputSubsystem => GetLoadedSubsystem<XRInputSubsystem>();
 #if HAS_AR_SUBSYSTEMS
     public XRAnchorSubsystem XRAnchorSubsystem => GetLoadedSubsystem<XRAnchorSubsystem>();
+    public XRPlaneSubsystem XRPlaneSubsystem => GetLoadedSubsystem<XRPlaneSubsystem>();
 #endif
     private bool useXRDisplaySubsystem = true;
 
@@ -53,8 +55,9 @@ namespace WebXR
       XRSettings.useOcclusionMesh = false;
       CreateSubsystem<WebXRSubsystemDescriptor, WebXRSubsystem>(sampleSubsystemDescriptors, typeof(WebXRSubsystem).FullName);
 #if HAS_AR_SUBSYSTEMS
-      // Started/stopped by ARFoundation trackable managers (e.g. ARAnchorManager).
+      // Started/stopped by ARFoundation trackable managers (e.g. ARAnchorManager, ARPlaneManager).
       CreateSubsystem<XRAnchorSubsystemDescriptor, XRAnchorSubsystem>(anchorSubsystemDescriptors, WebXRAnchorSubsystem.SubsystemId);
+      CreateSubsystem<XRPlaneSubsystemDescriptor, XRPlaneSubsystem>(planeSubsystemDescriptors, WebXRPlaneSubsystem.SubsystemId);
 #endif
       return WebXRSubsystem != null;
     }
@@ -100,6 +103,7 @@ namespace WebXR
     {
 #if HAS_AR_SUBSYSTEMS
       XRAnchorSubsystem?.Destroy();
+      XRPlaneSubsystem?.Destroy();
 #endif
       WebXRSubsystem.Destroy();
       if (useXRDisplaySubsystem)

@@ -62,6 +62,10 @@ var LibraryWebXR = {
     Module.ViewerHitTestPoseArrayOffset = byteOffset / 4;
   },
 
+  InitPlanesArray: function(byteOffset) {
+    Module.PlanesArrayOffset = byteOffset / 4;
+  },
+
   WebXRGetViewsDataArray: function () {
     return Module.XRSharedArrayOffset * 4;
   },

@@ -101,6 +101,12 @@ void main()
         this.handLeft = new XRHandData();
         this.handRight = new XRHandData();
         this.viewerHitTestPose = new XRHitPoseData();
+        // WebXR Plane Detection. Each plane slot in the shared planes array:
+        // frame, id, tracked, orientation, lastChangedTime, polygonCount,
+        // position (3), rotation (4), polygon vertices (2 each).
+        this.maxPlanes = 16;
+        this.maxPlanePolygonVertices = 32;
+        this.planeStride = 6 + 7 + 2 * this.maxPlanePolygonVertices;
         this.frameNumber = 0;
         this.touchIDs = [];
         this.touches = [];
@@ -378,6 +384,8 @@ void main()
         this.pendingAnchorRequests = [];
         this.lastViewerHitTestResult = null;
         this.touchEventQueue = [];
+        this.trackedPlanes = new Map();
+        this.nextPlaneId = 1;
         this.init();
       }
 
@@ -544,7 +552,9 @@ void main()
         this.deleteAllAnchors();
         this.pendingAnchorRequests = [];
         this.lastViewerHitTestResult = null;
-        
+
+        this.clearAllPlanes();
+
         this.removeRemainingTouches();
         this.touchEventQueue.length = 0;
 
@@ -1090,6 +1100,7 @@ void main()
               this.clearAnchorSlot(anchorIndex);
             }
           }
+          this.clearAllPlanes();
           this.xrData.controllerA.updatedProfiles = 0;
           this.xrData.controllerB.updatedProfiles = 0;
           this.xrData.controllerA.profiles = [];
@@ -1369,6 +1380,116 @@ void main()
         }
       }
     
+      XRManager.prototype.clearPlaneSlot = function (slot) {
+        if (Module.PlanesArrayOffset === undefined) {
+          return;
+        }
+        var base = Module.PlanesArrayOffset + slot * this.xrData.planeStride;
+        Module.HEAPF32[base] = this.xrData.frameNumber;
+        Module.HEAPF32[base + 1] = -1; // id
+        Module.HEAPF32[base + 2] = 0; // tracked
+      }
+
+      XRManager.prototype.clearAllPlanes = function () {
+        if (Module.PlanesArrayOffset === undefined) {
+          return;
+        }
+        for (var slot = 0; slot < this.xrData.maxPlanes; slot++) {
+          this.clearPlaneSlot(slot);
+        }
+        this.trackedPlanes.clear();
+      }
+
+      XRManager.prototype.findFreePlaneSlot = function () {
+        for (var i = 0; i < this.xrData.maxPlanes; i++) {
+          var used = false;
+          this.trackedPlanes.forEach(function (entry) {
+            if (entry.slot == i) {
+              used = true;
+            }
+          });
+          if (!used) {
+            return i;
+          }
+        }
+        return -1;
+      }
+
+      XRManager.prototype.updatePlanes = function (frame, session) {
+        if (!session || !session.isAR || Module.PlanesArrayOffset === undefined) {
+          return;
+        }
+
+        var detectedPlanes = frame.detectedPlanes;
+        if (!detectedPlanes) {
+          if (this.trackedPlanes.size > 0) {
+            this.clearAllPlanes();
+          }
+          return;
+        }
+
+        var thisXRMananger = this;
+        var xrData = this.xrData;
+
+        this.trackedPlanes.forEach(function (entry, plane) {
+          if (!detectedPlanes.has(plane)) {
+            thisXRMananger.clearPlaneSlot(entry.slot);
+            thisXRMananger.trackedPlanes.delete(plane);
+          }
+        });
+
+        detectedPlanes.forEach(function (plane) {
+          var entry = thisXRMananger.trackedPlanes.get(plane);
+          if (!entry) {
+            var slot = thisXRMananger.findFreePlaneSlot();
+            if (slot < 0) {
+              return;
+            }
+            entry = { id: thisXRMananger.nextPlaneId++, slot: slot };
+            thisXRMananger.trackedPlanes.set(plane, entry);
+          }
+
+          var base = Module.PlanesArrayOffset + entry.slot * xrData.planeStride;
+          Module.HEAPF32[base] = xrData.frameNumber;
+          Module.HEAPF32[base + 1] = entry.id;
+
+          // Planes are reported in session.refSpace, the same space camera
+          // views are posed in.
+          var pose = frame.getPose(plane.planeSpace, session.refSpace);
+          if (!pose) {
+            Module.HEAPF32[base + 2] = 0; // tracked
+            return;
+          }
+
+          Module.HEAPF32[base + 2] = 1; // tracked
+          Module.HEAPF32[base + 3] = plane.orientation == 'horizontal' ? 1 : (plane.orientation == 'vertical' ? 2 : 0);
+          Module.HEAPF32[base + 4] = plane.lastChangedTime;
+
+          var polygon = plane.polygon;
+          var sourceLength = polygon.length;
+          var count = Math.min(sourceLength, xrData.maxPlanePolygonVertices);
+          Module.HEAPF32[base + 5] = count;
+
+          Module.HEAPF32[base + 6] = pose.transform.position.x;
+          Module.HEAPF32[base + 7] = pose.transform.position.y;
+          Module.HEAPF32[base + 8] = -pose.transform.position.z;
+          Module.HEAPF32[base + 9] = -pose.transform.orientation.x;
+          Module.HEAPF32[base + 10] = -pose.transform.orientation.y;
+          Module.HEAPF32[base + 11] = pose.transform.orientation.z;
+          Module.HEAPF32[base + 12] = pose.transform.orientation.w;
+
+          for (var i = 0; i < count; i++) {
+            // Mirroring z flips the polygon winding; walk the source polygon
+            // backwards to preserve it. When the polygon has more vertices than
+            // a slot can hold, sample it evenly.
+            var sourceIndex = sourceLength - 1 - Math.floor(i * sourceLength / count);
+            var point = polygon[sourceIndex];
+            Module.HEAPF32[base + 13 + i * 2] = point.x;
+            Module.HEAPF32[base + 13 + i * 2 + 1] = -point.z;
+          }
+        });
+      }
+
       XRManager.prototype.animate = function (frame) {
         this.lastViewerHitTestResult = null;
         var session = frame.session;
@@ -1459,7 +1580,8 @@ void main()
 
         this.processAnchorRequests(frame, session);
         this.updateAnchors(frame, session);
-    
+        this.updatePlanes(frame, session);
+
         if (xrData.controllerA.updatedProfiles == 1 || xrData.controllerB.updatedProfiles == 1)
         {
           var inputProfiles = {};

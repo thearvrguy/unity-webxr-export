@@ -22,7 +22,8 @@ namespace WebXR
     {
       hit_test = 1,
       hand_tracking = 2,
-      anchors = 4
+      anchors = 4,
+      plane_detection = 8
     }
 
     [Header("VR Settings")]

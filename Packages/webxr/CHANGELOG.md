@@ -6,21 +6,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- WebXR Plane Detection: ARFoundation `XRPlaneSubsystem` implementation (`WebXRPlaneSubsystem`) on top of the WebXR Plane Detection module (enabled by default in Chrome for Android since version 147), so `ARPlaneManager`/`ARPlane` work on WebXR like on other AR platforms. Compiled in when ARFoundation (5.0+) or XR ARSubsystems (4.0+) is installed; the package keeps working without them.
+- WebXR Plane Detection: New `plane_detection` AR optional feature in WebXRSettings.
+- WebXR Anchors: Session anchor support for immersive AR sessions, including creating anchors from viewer hit-test results or Unity poses and receiving per-frame anchor pose updates. To use anchors, enable the `anchors` optional feature in WebXR AR settings and see samples for usage.
+- WebXR Anchors: ARFoundation `XRAnchorSubsystem` implementation (`WebXRAnchorSubsystem`), so `ARAnchorManager`/`ARAnchor` work on WebXR like on other AR platforms.
+- WebXR Anchors: Anchor creation requests carry a request id, so anchor creation results (including failures) can be correlated with the call that requested them.
+
+## [0.25.0] - 2026-05-10
+### Changed
+- Signed package.
+
+## [0.24.0] - 2026-05-10
+### Changed
+- Signed package.
+
+## [0.23.0] - 2026-05-03
 ### Changed
 - Set WebXRCamera.updateCameraTag default value to true.
 
 ### Fixed
 - Hands tracking update.
 - Flickering on touch input in immersive WebXR sessions by queueing synthesized touch events and dispatching them during the XR animation frame.
-
-### Added
-- WebXR Anchors: Session anchor support for immersive AR sessions, including creating anchors from viewer hit-test results or Unity poses and receiving per-frame anchor pose updates.
-- WebXR Anchors: To use anchors, enable the `anchors` optional feature in WebXR AR settings and see samples for usage.
-- WebXR Anchors: ARFoundation `XRAnchorSubsystem` implementation (`WebXRAnchorSubsystem`), so `ARAnchorManager`/`ARAnchor` work on WebXR like on other AR platforms. Compiled in when ARFoundation (5.0+) or XR ARSubsystems (4.0+) is installed; the package keeps working without them.
-- WebXR Anchors: Anchor creation requests now carry a request id, so anchor creation results (including failures) can be correlated with the call that requested them.
-
-### Fixed
-- WebXR Anchors: Anchor poses are now read back in `session.refSpace` (the space anchors are created in and that camera views are posed in) instead of `session.localRefSpace`, which only exists after the viewer hit-test started and is a different space when the required reference space is `local-floor`.
 
 ## [0.22.1] - 2024-11-09
 ### Added
